@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">아빠 용돈</string>
+    <string name="listener_label">아빠 용돈 카드 알림 읽기</string>
+    <string name="share_label">용돈에 적기</string>
+    <string name="shortcut_add">쓴 돈 적기</string>
+    <string name="widget_label">오늘 쓸 수 있는 돈</string>
+    <string name="widget_description">오늘 쓸 수 있는 돈과 적기 단추</string>
+    <string name="widget_add">적기</string>
 </resources>

@@ -1,117 +1,56 @@
-# 아빠 용돈 — Daddy Pocket
+# 아빠 용돈
 
-> **4050 아빠들을 위한 쉽고 간편한, 복잡하지 않은 용돈·카드 지출 정리 가계부 앱**
+![아빠 용돈](docs/assets/feature-graphic.png)
 
-복잡한 자산 연동이나 어지러운 차트 대신, 아빠들이 가장 필요로 하는 **이번 달 남은 내 용돈**과 **다가오는 카드 결제일**만 직관적이고 깔끔하게 챙겨 주는 로컬 가계부 애플리케이션입니다.
+카드를 쓰면 알림을 읽어 저절로 적고, 다음 용돈까지 오늘 얼마를 쓸 수 있는지 보여 주는 안드로이드 용돈 장부입니다. 기록은 휴대폰 안에만 저장되고, 앱에는 인터넷 권한이 없습니다.
 
----
+## 기능
 
-<p align="center">
-  <img src="docs/assets/feature-graphic.png" alt="아빠 용돈 Key Visual" width="700">
-</p>
+- **오늘 쓸 수 있는 돈**: 남은 용돈에서 아직 나가지 않은 고정비를 떼고 다음 용돈 날까지 남은 날로 나눕니다. 용돈 받는 날은 달력의 1일이 아니어도 됩니다
+- **저절로 적기**: 카드사 문자와 카드·은행·페이 앱의 결제 알림을 읽어 금액, 가게, 카드, 할부를 적습니다. 문자와 앱 알림이 함께 와도 한 건으로 묶고, 승인이 취소되면 셈에서 뺍니다. 카드값이 통장에서 나간 알림은 적지 않습니다
+- **용돈 아님**: 같은 카드로 쓴 생활비나 회사 돈은 적어 두기만 하고 용돈에서 빼지 않습니다. 카드마다 기본값을 정합니다
+- **카드값**: 결제일만 적으면 이용 기간을 잡아 다음 결제일에 나갈 돈을 셉니다. 할부는 달마다 나눕니다. 명세서와 다르면 마감일을 하루씩 옮깁니다
+- **매달 나가는 돈**: 휴대폰 요금이나 구독료를 정한 날에 적고, 같은 금액의 카드 알림이 오면 한 건으로 묶습니다
+- 문자 여러 건 붙여 넣기, 찾기, 분류별 통계, 자동 백업과 되살리기, CSV, 결제일·하루 정리 알림, 앱 잠금, 위젯, 어두운 화면
 
-<p align="center">
-  <a href="https://jeiel85.github.io/daddy-easy-pocket-money/">🌐 랜딩 페이지</a> ·
-  <a href="https://jeiel85.github.io/daddy-easy-pocket-money/privacy.html">🔒 개인정보처리방침</a>
-</p>
+## 구조
 
----
+MVVM 한 모듈입니다. 화면은 상태를 받아 그리고, 바꾸는 일은 `PocketActions`로만 부탁합니다.
 
-## 💵 핵심 가치 & 브랜딩
+| 패키지 | 맡은 일 |
+| --- | --- |
+| `domain` | 화면과 저장소를 모르는 규칙. 하루치(`Pocket`), 카드 이용 기간(`Bills`), 결제 알림 읽기(`ReceiptParser`), 백업·CSV 형식, 1.0 장부 바꾸기(`OldPocket`) |
+| `data` | Room 표와 마이그레이션, `PocketRepository`(겹친 알림 묶기·취소·고정비 적기는 모두 트랜잭션), 설정, 파일 읽고 쓰기 |
+| `notification` | 결제 알림을 받는 `CardListener`, 적었다고 알리는 조용한 알림, 결제일·하루 정리 알람 |
+| `widget` | 홈 화면 위젯 |
+| `viewmodel` | 장부를 화면용 상태로 정리, 저장·되돌리기·백업 흐름 |
+| `ui` | `theme`(색·글꼴), `components`(입력칸·기록 줄·아이콘), `screens`(화면) |
 
-- **직관성 최우선 (Simple by Design)**: 복잡한 기능 없이, 이번 달 사용할 수 있는 남은 용돈을 메인 화면에 큼직하게 보여주어 즉각적인 지출 모니터링을 돕습니다.
-- **철저한 개인정보 보호 (100% Local-First)**: 지출 내역, 신용카드 정보 등 모든 데이터는 외부 클라우드 서버로 송신되지 않고 오직 기기 내부의 보안 로컬 데이터베이스(Room/SQLite)에만 안전하게 저장됩니다.
-- **놓치지 않는 카드 결제일 알림 (Payment Reminder)**: 등록한 카드 결제일 3일 전부터 홈 화면 경고 배너와 시스템 푸시 알림으로 미리 알려 연체를 예방합니다.
+지킬 것
 
----
+- 결제 알림이 아닌 알림은 읽자마자 버리고, 알림 원문은 어디에도 저장하거나 로그로 남기지 않습니다. 인터넷 권한을 넣지 않습니다.
+- 새 카드사의 문구를 다룰 때는 `ReceiptParserTest`에 그 문구를 먼저 넣습니다. 광고와 카드값 출금을 지출로 적지 않는 시험을 함께 지킵니다.
+- 데이터베이스를 바꾸면 버전을 올리고 마이그레이션과 `MigrationTest`를 함께 고칩니다. 장부를 비우고 새로 만드는 방식(`fallbackToDestructiveMigration`)은 쓰지 않습니다.
+- 노랑은 '오늘 쓸 수 있는 돈'에만 씁니다.
 
-## ✨ 주요 기능
+## 빌드와 확인
 
-| 화면 | 기능 |
-|---|---|
-| **홈** | 이번 달 예산 대비 남은 용돈·오늘 지출·상위 카테고리 한눈에 보기, 카드 결제일 경고 배너 |
-| **지출대장** | 금액·카테고리·결제수단(현금/체크/신용/이체)만 빠르게 입력, 월별·카테고리·카드별 필터 |
-| **고정비** | 통신비·구독료·보험 등 매월 반복 지출 등록 시 매월 자동으로 지출대장에 반영(중복 방지) |
-| **카드정리** | 카드별 결제일 등록 및 이번 달 카드 사용액 집계 |
-| **설정/분석** | 월 예산 변경, 카테고리별 지출 분석, CSV 내보내기 |
-
----
-
-## 🛠️ 기술 스택
-
-| 영역 | 선택 기술 |
-|---|---|
-| **언어 (Language)** | Kotlin |
-| **UI 프레임워크** | Jetpack Compose, Material 3 |
-| **아키텍처 (Architecture)** | MVVM |
-| **로컬 데이터베이스** | Room Database (SQLite) |
-| **비동기 처리** | Kotlin Coroutines & Flow |
-| **빌드 구성** | Gradle Kotlin DSL + 버전 카탈로그 (`libs.versions.toml`) |
-| **의존성 주입** | 수동 DI (Manual DI) |
-
----
-
-## 📦 저장소 구조
-
-```text
-daddy-easy-pocket-money/
-  app/
-    src/main/
-      java/com/jeiel85/daddypocket/
-        data/         # Room Database, DAO, Entity, Repository 데이터 레이어
-        ui/
-          screens/    # 홈, 지출대장, 고정비, 카드정리, 설정/분석, 지출 입력 화면
-          theme/      # 디자인 시스템 (Color / Theme / Type)
-          AppViewModel.kt   # 애플리케이션 상태 관리 및 알림 로직
-      res/            # 리소스 및 런처 아이콘
-  docs/               # 개인정보처리방침 및 랜딩 페이지 자산 (GitHub Pages 호스팅)
-  store-graphics/     # Google Play 스토어 등록용 그래픽 및 소개글
-```
-
----
-
-## 🚀 빠른 시작 (Quick Start)
-
-### 빌드 및 실행 요구조건
-
-- **JDK**: 17 이상
-- **Android SDK**: Platform 36
-- **minSdk**: 24 / **targetSdk**: 36
-
-### 빌드 방법
-
-**Windows PowerShell**:
 ```powershell
-.\gradlew.bat compileDebugSources   # 컴파일 검증
-.\gradlew.bat testDebugUnitTest     # 유닛 테스트
-.\gradlew.bat assembleDebug         # 디버그 APK
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-**Linux / macOS / CI**:
-```bash
-./gradlew compileDebugSources
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
-```
+JDK 21이 필요합니다. 시험은 모든 화면을 `app/build/screens/`에 그림으로 남기며, CI에서는 `screens` 산출물로 받습니다. 디버그판은 패키지 이름이 달라(`.debug`) 릴리스판과 나란히 설치됩니다.
 
----
+- Application ID: `com.jeiel85.daddypocket`
+- 버전: 2.0.0 (`versionCode` 3), minSdk 24, targetSdk 36
+- 릴리스 서명 파일은 `.keystore/`에만 두고 Git에 넣지 않습니다. 서명 값은 `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD` 환경 변수나 `.keystore/release-signing.properties`(`keystorePath`, `storePassword`, `keyPassword`)에서 읽습니다.
+- `./gradlew :app:exportReleaseToDesktop`은 Play용 AAB와 릴리스 노트를 바탕화면 Build 폴더로 내보냅니다.
 
-## 🔐 릴리즈 빌드 및 서명 정책
+## 글꼴과 그림
 
-릴리즈 AAB는 로컬 업로드 키 `.keystore/my-upload-key.jks`(저장소 푸시 제외)로 서명합니다. 필요 시 아래 환경 변수로 키스토어 경로·비밀번호를 주입할 수 있습니다.
+- Pretendard: SIL Open Font License 1.1. 필요한 글자만 추려 이름을 바꿔 넣었고, 전문은 `app/src/main/assets/licenses/`에 있습니다.
+- 아이콘 원본: `art/icon-1024.png`
 
-- `KEYSTORE_PATH` · `STORE_PASSWORD` · `KEY_PASSWORD`
+## 라이선스
 
-```bash
-# 서명된 릴리즈 AAB 빌드
-./gradlew bundleRelease
-
-# Play Console 제출용 AAB + 다국어 릴리즈 노트를 바탕화면 Build 폴더로 내보내기
-./gradlew :app:exportReleaseToDesktop
-```
-
----
-
-## 📄 라이선스 / 저작권
-
-© 2026 Sitdory. All Rights Reserved.
+모든 권리를 보유합니다. 저장소는 공개돼 있지만 오픈소스가 아닙니다. 자세한 조건은 [LICENSE](LICENSE)에 있습니다.

@@ -1,30 +1,20 @@
-Introducing 'Daddy Pocket' (Daddy's Easy Pocket Money) – the easy, intuitive pocket money tracking and card payment reminder app designed specifically for dads!
+A pocket-money log that opens on one number: what you can spend today and still make it to the next allowance.
 
-Have you ever given up on budgeting because of complex bank syncing, infinite category options, or confusing charts?
-'Daddy Pocket' eliminates unnecessary clutter and focuses entirely on the essential features that dads actually need.
+The app's screens are in Korean, and it reads payment messages from Korean card companies.
 
-■ Key Features
-1. **My Remaining Budget at a Glance**
-- Set your monthly pocket money budget, and see your remaining balance displayed clearly on the home screen.
-- No complex math needed – just open the app and see how much you can spend.
+■ Today's amount
+Enter your monthly allowance and the day you get it. Bills still to come are set aside and the rest is divided by the days left. If you overspend today, it tells you the daily amount that works from tomorrow.
 
-2. **Simple Expense Logs**
-- Quickly log expenses by selecting the amount, category, and payment method (cash/card).
-- Minimizing input fields makes daily tracking effortless.
+■ Logged from notifications
+When a card company message or a card, bank or pay app notification arrives, the amount, shop and card are read and logged. Two notifications for one payment become one entry, and cancelled payments are taken out. This uses notification access; you can leave it off and log by hand. Notifications that are not payments are not stored. Some wordings may not be recognised.
 
-3. **Fixed Expense Automation**
-- Register recurring monthly bills such as mobile plans, streaming subscriptions, and car insurance. The app will automatically log them on the first day of each month.
+■ Not from my allowance
+Mark groceries or work expenses paid with the same card, and they are kept in the log without touching your allowance.
 
-4. **Card Payment Reminders**
-- Displays a warning banner at the top of the Home screen 3 days prior to your credit card payment dates and sends push notifications.
-- Never miss a payment deadline again.
+■ Card bills
+Enter the payment day to see what the next bill will be, with a reminder three days before. Instalments are split by month. The figure is based on what is in the app, so check it against your statement.
 
-5. **Clean Analytics & Settings**
-- Review your spending habits categorized in a clean pie chart.
-- Update your monthly budget anytime with a simple slider.
+■ Also
+Monthly fixed costs, pasting several messages at once, search, spending by category, automatic backup and restore, CSV export, app lock and a widget.
 
-■ Secure & Private (Local-First)
-- All your spending data and credit card details are stored securely inside your device's local database (Room/SQLite).
-- We do not transmit or collect any of your personal data on external servers – 100% offline and secure.
-
-Download 'Daddy Pocket' today and start stress-free, simple budget management!
+Everything stays on your phone. No account, no ads, and the app has no internet permission.

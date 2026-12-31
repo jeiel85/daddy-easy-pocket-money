@@ -5,6 +5,14 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.TaskAction
+import java.io.File
+import java.util.Properties
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.compose)
+  alias(libs.plugins.google.devtools.ksp)
+}
 
 abstract class ExportReleaseToDesktopTask : DefaultTask() {
   @get:Input
@@ -22,83 +30,72 @@ abstract class ExportReleaseToDesktopTask : DefaultTask() {
   @TaskAction
   fun export() {
     val home = File(System.getProperty("user.home"))
-    val candidates = listOf(
+    val desktop = listOf(
       File(home, "OneDrive/바탕 화면"),
       File(home, "OneDrive/Desktop"),
       File(home, "Desktop")
-    )
-    val desktop = candidates.firstOrNull { it.isDirectory }
-      ?: throw GradleException(
-        "Could not find a Desktop directory. Tried:\n" +
-          candidates.joinToString("\n") { "  - ${it.absolutePath}" }
-      )
+    ).firstOrNull { it.isDirectory }
+      ?: throw GradleException("Could not find a Desktop directory.")
 
-    val buildDir = File(desktop, "Build")
-    if (!buildDir.exists()) {
-      buildDir.mkdirs()
-    }
+    // Human-facing release artifacts live under Desktop/Build (flat layout),
+    // never the Desktop root.
+    val buildDir = File(desktop, "Build").apply { mkdirs() }
 
     val aab = aabFile.get().asFile
-    if (!aab.isFile) {
-      throw GradleException(
-        "Release AAB not found at ${aab.absolutePath}. " +
-          "bundleRelease should have produced it; check the build log."
-      )
-    }
-
     val releaseNotes = releaseNotesFile.get().asFile
+    if (!aab.isFile) {
+      throw GradleException("Release AAB not found at ${aab.absolutePath}.")
+    }
     if (!releaseNotes.isFile) {
-      throw GradleException(
-        "Missing release notes at ${releaseNotes.absolutePath}. " +
-          "Create the Play Console TXT before exporting."
-      )
+      throw GradleException("Missing release notes at ${releaseNotes.absolutePath}.")
     }
 
     val releaseNotesText = releaseNotes.readText().trim()
     if (!releaseNotesText.contains("<ko-KR>") || !releaseNotesText.contains("<en-US>")) {
-      throw GradleException(
-        "Release notes must contain <ko-KR> and <en-US> blocks (Play Console BCP-47 locale tags): ${releaseNotes.absolutePath}"
-      )
+      throw GradleException("Release notes must contain <ko-KR> and <en-US> blocks.")
     }
 
-    // Play Console hard limit: 500 Unicode chars per locale block (excluding tags).
-    // Over-limit text is silently truncated by Play Console — abort export instead
-    // of letting a bad file reach the desktop.
-    val localeRegex = Regex("<(ko-KR|en-US|ja-JP|zh-CN|zh-TW)>([\\s\\S]*?)</\\1>")
+    // Play Console hard limit: 500 Unicode chars per locale block (tags excluded).
+    // Over-limit text is silently truncated by Play Console, so abort the export
+    // instead of letting a bad file reach the Desktop.
+    val localePattern = Regex("<(ko-KR|en-US|ja-JP|zh-CN|zh-TW)>([\\s\\S]*?)</\\1>")
     val violations = mutableListOf<String>()
-    for (match in localeRegex.findAll(releaseNotesText)) {
+    for (match in localePattern.findAll(releaseNotesText)) {
       val locale = match.groupValues[1]
       val body = match.groupValues[2].trim()
+      val status = if (body.length > 500) "OVER" else "OK"
+      logger.lifecycle("  %-7s %4d / 500  %s".format(locale, body.length, status))
       if (body.length > 500) {
-        violations.add("$locale (${body.length} chars, ${body.length - 500} over)")
+        violations += "$locale (${body.length} chars, ${body.length - 500} over)"
       }
     }
     if (violations.isNotEmpty()) {
       throw GradleException(
         "Play Console release notes exceed the 500-character limit per locale: " +
-          violations.joinToString(", ") +
-          ". Trim before exporting."
+          violations.joinToString(", ") + ". Trim before exporting."
       )
     }
 
     val baseName = "DaddyPocket-v${versionName.get()}-vc${versionCode.get()}"
-    val aabTarget = File(buildDir, "$baseName.aab")
-    val txtTarget = File(buildDir, "$baseName-release-notes.txt")
+    val exportedAab = File(buildDir, "$baseName.aab")
+    val exportedNotes = File(buildDir, "$baseName-release-notes.txt")
+    aab.copyTo(exportedAab, overwrite = true)
+    releaseNotes.copyTo(exportedNotes, overwrite = true)
 
-    aab.copyTo(aabTarget, overwrite = true)
-    txtTarget.writeText(releaseNotesText + System.lineSeparator())
-
-    logger.lifecycle("Wrote ${aabTarget.absolutePath} (${aabTarget.length()} bytes)")
-    logger.lifecycle("Wrote ${txtTarget.absolutePath} (${txtTarget.length()} bytes)")
+    logger.lifecycle("Exported ${exportedAab.absolutePath}")
+    logger.lifecycle("Exported ${exportedNotes.absolutePath}")
   }
 }
 
-plugins {
-  alias(libs.plugins.android.application)
-  alias(libs.plugins.kotlin.compose)
-  alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.roborazzi)
+val localSigningProperties = Properties().apply {
+  val file = rootProject.file(".keystore/release-signing.properties")
+  if (file.isFile) {
+    file.inputStream().use(::load)
+  }
 }
+
+fun signingValue(envName: String, propertyName: String): String? =
+  System.getenv(envName) ?: localSigningProperties.getProperty(propertyName)
 
 android {
   namespace = "com.jeiel85.daddypocket"
@@ -108,25 +105,20 @@ android {
     applicationId = "com.jeiel85.daddypocket"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = 3
+    versionName = "2.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/.keystore/my-upload-key.jks"
+      val keystorePath = signingValue("KEYSTORE_PATH", "keystorePath")
+        ?: "${rootDir}/.keystore/my-upload-key.jks"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD") ?: "android"
+      storePassword = signingValue("STORE_PASSWORD", "storePassword")
       keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
-    }
-    create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      keyPassword = signingValue("KEY_PASSWORD", "keyPassword")
     }
   }
 
@@ -137,9 +129,8 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
-    debug {
-      signingConfig = signingConfigs.getByName("debugConfig")
-    }
+    // 릴리스 서명으로 깔아 쓰는 앱을 지우지 않고 나란히 시험한다.
+    debug { applicationIdSuffix = ".debug" }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
@@ -149,32 +140,26 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.systemProperty("robolectric.graphicsMode", "NATIVE")
+        it.systemProperty("roborazzi.test.record", "true")
+        it.maxHeapSize = "2g"
+        // 화면 그림과 앱 흐름을 나눠 함께 돌린다. 램이 모자란 PC에서는 -Pforks=1로 하나씩 돌린다.
+        it.maxParallelForks = (findProperty("forks") as String?)?.toInt() ?: 2
+      }
+    }
+  }
 }
 
-val exportVersionName = android.defaultConfig.versionName
-  ?: throw GradleException("versionName is not set in defaultConfig")
-val exportVersionCode = android.defaultConfig.versionCode
-  ?: throw GradleException("versionCode is not set in defaultConfig")
-val exportReleaseAab = layout.buildDirectory.file("outputs/bundle/release/app-release.aab")
-val exportReleaseNotes = rootProject.layout.projectDirectory.file("store-graphics/play-console-current/release-notes.txt")
-
-tasks.register<ExportReleaseToDesktopTask>("exportReleaseToDesktop") {
-  group = "daddypocket"
-  description = "Copies the release AAB and Play Console release notes to the user's Desktop Build folder"
-
-  dependsOn("bundleRelease")
-  versionName.set(exportVersionName)
-  versionCode.set(exportVersionCode)
-  aabFile.set(exportReleaseAab)
-  releaseNotesFile.set(exportReleaseNotes)
-}
+// 마이그레이션을 고칠 때 비교할 수 있게 표 구조를 저장소에 남긴다.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
-  implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
@@ -188,6 +173,7 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  testImplementation(platform(libs.androidx.compose.bom))
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
@@ -195,8 +181,6 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
   testImplementation(libs.roborazzi)
-  testImplementation(libs.roborazzi.compose)
-  testImplementation(libs.roborazzi.junit.rule)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
@@ -205,4 +189,20 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
+}
+
+val exportVersionName = android.defaultConfig.versionName
+  ?: throw GradleException("versionName is not set in defaultConfig")
+val exportVersionCode = android.defaultConfig.versionCode
+  ?: throw GradleException("versionCode is not set in defaultConfig")
+val exportReleaseNotes = rootProject.layout.projectDirectory.file(
+  "store-graphics/play-console-current/release-notes.txt"
+)
+
+tasks.register<ExportReleaseToDesktopTask>("exportReleaseToDesktop") {
+  dependsOn("signReleaseBundle")
+  versionName.set(exportVersionName)
+  versionCode.set(exportVersionCode)
+  aabFile.set(layout.buildDirectory.file("outputs/bundle/release/app-release.aab"))
+  releaseNotesFile.set(exportReleaseNotes)
 }
