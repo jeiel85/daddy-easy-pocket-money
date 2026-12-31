@@ -15,10 +15,14 @@ import kotlin.math.abs
 
 /** 알림 한 건을 읽고 한 일. */
 sealed interface Recorded {
-    data class Added(val entry: Entry) : Recorded
-    data class Cancelled(val entry: Entry) : Recorded
+    val entry: Entry?
+
+    data class Added(override val entry: Entry) : Recorded
+    data class Cancelled(override val entry: Entry) : Recorded
+    /** 이미 적힌 기록에 묶이면서 카드나 가게, 용돈에서 뺄지가 채워졌다. 새로 알리지는 않는다. */
+    data class Merged(override val entry: Entry) : Recorded
     /** 원화 금액이 없어 사람이 적어야 하는 해외 결제. */
-    data class Foreign(val price: String, val text: String) : Recorded
+    data class Foreign(val price: String, val text: String) : Recorded { override val entry get() = null }
 }
 
 class PocketRepository(private val db: AppDatabase) {
@@ -95,7 +99,7 @@ class PocketRepository(private val db: AppDatabase) {
             val key = key(app, text, at)
             if (dao.notice(key) != null) return@withTransaction null
             dao.forgetNotices(at - KEEP)
-            fun notice(entryId: Long) = Notice(key, app, receipt.withdrawal, at, entryId)
+            fun notice(entryId: Long) = Notice(key, app, receipt.withdrawal, receipt.cancelled, at, entryId)
             if (receipt.amount == null) {
                 if (receipt.foreign.isEmpty()) return@withTransaction null
                 dao.insert(notice(0))
@@ -104,16 +108,19 @@ class PocketRepository(private val db: AppDatabase) {
             val entries = dao.entries()
             val card = card(receipt)
             if (receipt.cancelled) {
-                val result = cancel(receipt, receipt.amount, card, entries, app, at, today)
-                dao.insert(notice(0))
+                // 취소도 문자와 카드 앱이 따로 알린다. 두 번째 알림으로 다른 결제를 또 취소하거나 돈을 두 번 돌려받지 않는다.
+                val done = cancelTwin(app, receipt, receipt.amount, card, at, entries)
+                val result = if (done == null) cancel(receipt, receipt.amount, card, entries, app, at, today) else null
+                dao.insert(notice(done?.id ?: result?.entry?.id ?: 0))
                 return@withTransaction result
             }
             val date = receipt.date ?: today
             val twin = twin(app, receipt, receipt.amount, at, date, entries)
             if (twin != null) {
-                dao.update(merge(twin, receipt, card, app))
+                val merged = merge(twin, receipt, card, app)
+                dao.update(merged)
                 dao.insert(notice(twin.id))
-                return@withTransaction null
+                return@withTransaction if (merged == twin) null else Recorded.Merged(merged)
             }
             val last = Categories.lastAt(receipt.place, entries)
             val entry = Entry(
@@ -155,13 +162,22 @@ class PocketRepository(private val db: AppDatabase) {
 
     private suspend fun twin(app: String, receipt: Receipt, amount: Long, at: Long, date: String, entries: List<Entry>): Entry? {
         FixedBook.recorded(entries, amount, date)?.let { return it }
-        val recent = dao.notices(at - TOGETHER).filter { abs(it.at - at) <= TOGETHER }.groupBy { it.entryId }
+        val recent = dao.notices(at - TOGETHER).filter { !it.cancel && abs(it.at - at) <= TOGETHER }.groupBy { it.entryId }
         return entries.firstOrNull { e ->
             if (e.cancelled || e.income || e.amount != amount) return@firstOrNull false
             val seen = recent[e.id]
             if (seen != null) seen.none { it.app == app && it.withdrawal == receipt.withdrawal }
             // 결제하고 바로 손으로 적은 것.
             else e.source == Source.MANUAL && e.app.isEmpty() && e.date == date && at - e.createdAt in -TOGETHER..TOGETHER
+        }
+    }
+
+    /** 다른 앱이 조금 전에 알려 이미 반영한 취소. */
+    private suspend fun cancelTwin(app: String, receipt: Receipt, amount: Long, card: Card?, at: Long, entries: List<Entry>): Entry? {
+        val recent = dao.notices(at - TOGETHER).filter { it.cancel && abs(it.at - at) <= TOGETHER }.groupBy { it.entryId }
+        return entries.firstOrNull { e ->
+            (e.cancelled || e.income) && e.amount == amount && recent[e.id]?.none { it.app == app } == true &&
+                (card == null || e.cardId == null || e.cardId == card.id) && (receipt.place.isEmpty() || e.place.isEmpty() || e.place == receipt.place)
         }
     }
 

@@ -87,7 +87,7 @@ data class Plan(
 
 /** 이미 읽은 알림. 같은 알림이 다시 떠도 두 번 적지 않게 지문만 남기고, 알림의 글은 남기지 않는다. */
 @Entity(tableName = "notices")
-data class Notice(@PrimaryKey val key: String, val app: String, val withdrawal: Boolean, val at: Long, val entryId: Long)
+data class Notice(@PrimaryKey val key: String, val app: String, val withdrawal: Boolean, val cancel: Boolean, val at: Long, val entryId: Long)
 
 /** 장부 전체. */
 data class Ledger(

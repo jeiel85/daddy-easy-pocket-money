@@ -55,7 +55,7 @@ class RepositoryTest {
     @Test
     fun severalNoticesOfOnePaymentAreOneRecord() {
         receive("com.pay", "네이버페이 12,500원 결제 완료")
-        assertNull(receive(sms, card, noon + 20_000))
+        assertTrue("뒤에 온 알림이 가게와 카드를 채운다", receive(sms, card, noon + 20_000) is Recorded.Merged)
         assertNull(receive(bank, "[신한은행] 12/30 12:31 출금 12,500원 스타벅스 잔액 1,000,000원", noon + 40_000))
         ledger().entries.single().run { assertEquals(listOf("스타벅스", "카페", 1L, true), listOf(place, category, cardId, counted)) }
     }
@@ -64,7 +64,7 @@ class RepositoryTest {
     fun aWithdrawalThatTurnsOutToBeACardPaymentCounts() {
         receive(sms, "[신한은행] 12/30 12:31 출금 12,500원 스타벅스 잔액 1,000,000원")
         assertEquals(false to Method.TRANSFER, ledger().entries.single().run { counted to method })
-        assertNull(receive(sms, card.replace("신한카드", "신한체크"), noon + 1_000))
+        assertTrue("용돈에서 빠지게 바뀌었으니 알려야 한다", receive(sms, card.replace("신한카드", "신한체크"), noon + 1_000) is Recorded.Merged)
         assertEquals(true to Method.CARD, ledger().entries.single().run { counted to method })
     }
 
@@ -86,7 +86,7 @@ class RepositoryTest {
     @Test
     fun whatWasJustWrittenByHandIsNotWrittenTwice() = runBlocking {
         repository.save(Entry(date = today, amount = 12_500, category = "간식", createdAt = noon + 30_000))
-        assertNull(receive(sms, card))
+        assertTrue(receive(sms, card) is Recorded.Merged)
         ledger().entries.single().run { assertEquals(listOf("간식", "스타벅스", 1L, Method.CARD), listOf(category, place, cardId, method)) }
     }
 
@@ -105,6 +105,26 @@ class RepositoryTest {
         receive(sms, "[Web발신]\n신한카드(1234)승인취소 홍*동 4,500원 12/30 13:00 스타벅스", noon + 1_800_000)
         val (back, bought) = ledger().entries
         assertEquals(listOf(true, 4_500L, 1L, false), listOf(back.income, back.amount, back.cardId, bought.cancelled))
+    }
+
+    @Test
+    fun aRefundToldByTwoAppsIsGivenBackOnce() {
+        receive(sms, card)
+        receive(sms, "[Web발신]\n신한카드(1234)승인취소 홍*동 4,500원 12/30 13:00 스타벅스", noon + 1_800_000)
+        assertNull(receive("com.shinhan", "신한카드\n승인취소 4,500원 스타벅스", noon + 1_830_000))
+        assertEquals(listOf(4_500L), ledger().entries.filter { it.income }.map { it.amount })
+    }
+
+    @Test
+    fun aCancellationToldByTwoAppsTakesOutOneOfTwoSamePayments() {
+        receive(sms, card)
+        receive(sms, card.replace("12:31", "12:50"), noon + 1_140_000)
+        assertTrue(receive(sms, "[Web발신]\n신한카드(1234)승인취소 홍*동 12,500원 12/30 13:00 스타벅스", noon + 1_800_000) is Recorded.Cancelled)
+        assertNull(receive("com.shinhan", "신한카드\n승인취소 12,500원 스타벅스", noon + 1_830_000))
+        assertEquals(1, ledger().entries.count { it.cancelled })
+        // 정말로 둘 다 취소했다면 같은 앱이 두 번 알린다.
+        assertTrue(receive(sms, "[Web발신]\n신한카드(1234)승인취소 홍*동 12,500원 12/30 13:02 스타벅스", noon + 1_920_000) is Recorded.Cancelled)
+        assertEquals(2, ledger().entries.count { it.cancelled })
     }
 
     @Test
@@ -154,7 +174,7 @@ class RepositoryTest {
 
         repository.recordFixed("2027-01-30", noon)
         assertEquals(2, ledger().entries.size)
-        assertNull("고정비가 먼저 적힌 때", receive(sms, notice.replace("12/28", "01/31"), Days.at("2027-01-31", "03:00"), "2027-01-31"))
+        assertTrue("고정비가 먼저 적힌 때", receive(sms, notice.replace("12/28", "01/31"), Days.at("2027-01-31", "03:00"), "2027-01-31") is Recorded.Merged)
         assertEquals(2, ledger().entries.size)
         // 이미 이은 고정비에 또 붙지 않는다.
         assertTrue(receive(sms, notice.replace("12/28 03:00", "02/01 09:00"), Days.at("2027-02-01", "09:00"), "2027-02-01") is Recorded.Added)

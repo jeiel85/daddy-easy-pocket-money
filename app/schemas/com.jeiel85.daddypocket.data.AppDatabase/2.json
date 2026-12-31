@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "03762e476f1002183e56cab05cc4e4a3",
+    "identityHash": "da3c93ef6ff84733c1ffa4436e1c1730",
     "entities": [
       {
         "tableName": "entries",
@@ -317,7 +317,7 @@
       },
       {
         "tableName": "notices",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `app` TEXT NOT NULL, `withdrawal` INTEGER NOT NULL, `at` INTEGER NOT NULL, `entryId` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `app` TEXT NOT NULL, `withdrawal` INTEGER NOT NULL, `cancel` INTEGER NOT NULL, `at` INTEGER NOT NULL, `entryId` INTEGER NOT NULL, PRIMARY KEY(`key`))",
         "fields": [
           {
             "fieldPath": "key",
@@ -334,6 +334,12 @@
           {
             "fieldPath": "withdrawal",
             "columnName": "withdrawal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cancel",
+            "columnName": "cancel",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -360,7 +366,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '03762e476f1002183e56cab05cc4e4a3')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'da3c93ef6ff84733c1ffa4436e1c1730')"
     ]
   }
 }

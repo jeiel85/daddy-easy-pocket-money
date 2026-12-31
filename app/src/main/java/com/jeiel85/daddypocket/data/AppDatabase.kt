@@ -81,7 +81,7 @@ abstract class AppDatabase : RoomDatabase() {
                 "`method` TEXT NOT NULL, `cardId` INTEGER, `counted` INTEGER NOT NULL, `active` INTEGER NOT NULL, `doneUntil` TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS `budgets` (`from` TEXT NOT NULL, `amount` INTEGER NOT NULL, PRIMARY KEY(`from`))",
             "CREATE TABLE IF NOT EXISTS `plan` (`id` INTEGER NOT NULL, `startDay` INTEGER NOT NULL, `carryFrom` TEXT NOT NULL, PRIMARY KEY(`id`))",
-            "CREATE TABLE IF NOT EXISTS `notices` (`key` TEXT NOT NULL, `app` TEXT NOT NULL, `withdrawal` INTEGER NOT NULL, `at` INTEGER NOT NULL, `entryId` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+            "CREATE TABLE IF NOT EXISTS `notices` (`key` TEXT NOT NULL, `app` TEXT NOT NULL, `withdrawal` INTEGER NOT NULL, `cancel` INTEGER NOT NULL, `at` INTEGER NOT NULL, `entryId` INTEGER NOT NULL, PRIMARY KEY(`key`))",
         )
 
         private fun <T> SupportSQLiteDatabase.read(sql: String, row: (Cursor) -> T): List<T> =

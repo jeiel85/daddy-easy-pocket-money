@@ -89,8 +89,8 @@ object RecordedNotice {
     fun text(recorded: Recorded, ledger: Ledger, today: String): ReminderText = when (recorded) {
         is Recorded.Foreign -> ReminderText("해외 결제 ${recorded.price}", "원화 금액이 없는 알림이에요. 눌러서 금액을 적어 주세요")
         is Recorded.Cancelled -> ReminderText("${name(recorded.entry)} ${Money.grouped(recorded.entry.amount)}원 취소", "적어 둔 기록을 셈에서 뺐어요")
-        is Recorded.Added -> {
-            val e = recorded.entry
+        is Recorded.Added, is Recorded.Merged -> {
+            val e = checkNotNull(recorded.entry)
             val pocket = Pocket(ledger, today)
             val left = pocket.today().left
             ReminderText(
@@ -117,8 +117,10 @@ object RecordedNotice {
             NotificationChannel(CHANNEL_ID, "저절로 적은 기록", NotificationManager.IMPORTANCE_LOW).apply { description = "카드 알림을 읽어 적을 때마다 소리 없이 보여 줍니다" },
         )
         val text = text(recorded, ledger, Days.today())
-        val entry = when (recorded) { is Recorded.Added -> recorded.entry; is Recorded.Cancelled -> recorded.entry; is Recorded.Foreign -> null }
+        val entry = recorded.entry
         val number = BASE + (entry?.id ?: 0L).toInt()
+        // 묶인 기록은 앞서 띄운 알림이 아직 있을 때만 그 글을 고친다. 지운 알림을 되살리지 않는다.
+        if (recorded is Recorded.Merged && context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.id == number }) return
         val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (recorded is Recorded.Foreign) open.setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, recorded.text)
         else open.setAction(MainActivity.ACTION_ENTRY).putExtra(EXTRA_ID, entry?.id ?: 0L)
@@ -126,10 +128,10 @@ object RecordedNotice {
             .setSmallIcon(R.drawable.ic_notification).setContentTitle(text.title).setContentText(text.body).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(PendingIntent.getActivity(context, number, open, FLAGS))
-        if (recorded is Recorded.Added) {
-            val counted = recorded.entry.counted
-            builder.addAction(0, if (counted) "용돈 아님" else "용돈에서 빼기", action(context, number, ACTION_COUNTED, recorded.entry.id, !counted))
-            builder.addAction(0, "지우기", action(context, number, ACTION_DELETE, recorded.entry.id, false))
+        if (entry != null && recorded !is Recorded.Cancelled) {
+            val counted = entry.counted
+            builder.addAction(0, if (counted) "용돈 아님" else "용돈에서 빼기", action(context, number, ACTION_COUNTED, entry.id, !counted))
+            builder.addAction(0, "지우기", action(context, number, ACTION_DELETE, entry.id, false))
         }
         manager.notify(number, builder.build())
     }

@@ -190,6 +190,19 @@ class AppFlowTest {
     }
 
     @Test
+    fun aMergedNoticeStillAsksForABackup() {
+        budget()
+        val now = System.currentTimeMillis()
+        runBlocking { app.receive("bank", "[신한은행] 12/01 00:01 출금 12,500원 스타벅스 잔액 1,000,000원", now) }
+        app.settings.update { it.copy(lastBackupAt = System.currentTimeMillis() + 1) }
+        assertFalse(app.settings.settings.value.needsBackup)
+        Thread.sleep(5)
+        runBlocking { app.receive("sms", "신한체크(1234)승인 12,500원 12/01 00:01 스타벅스", now + 1_000) }
+        assertTrue(ledger().entries.single().counted)
+        assertTrue(app.settings.settings.value.needsBackup)
+    }
+
+    @Test
     fun tappingTheQuietNoticeOpensThatRecord() {
         budget()
         runBlocking { app.receive("com.example", "신한카드(1234)승인 12,500원 12/01 00:01 스타벅스", System.currentTimeMillis()) }
