@@ -5,7 +5,7 @@ To align the public profile of the **Daddy Pocket** (아빠 용돈) repository w
 ## 1. Description
 Set the description under **About** to:
 ```text
-4050 아빠들을 위한 쉽고 간편한 복잡하지 않은 용돈 및 카드 지출 정리 및 가계부 앱 (Android MVVM Room Local-First)
+카드를 쓰면 저절로 적고, 오늘 쓸 수 있는 돈을 보여 주는 안드로이드 용돈 장부 (Kotlin, Compose, Room, 인터넷 권한 없음)
 ```
 
 ## 2. Website URL

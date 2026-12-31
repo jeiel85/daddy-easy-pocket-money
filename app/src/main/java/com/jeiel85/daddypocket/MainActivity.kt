@@ -1,208 +1,122 @@
 package com.jeiel85.daddypocket
 
-import android.Manifest
-import android.os.Build
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import com.jeiel85.daddypocket.ui.AppViewModel
-import com.jeiel85.daddypocket.ui.screens.*
-import com.jeiel85.daddypocket.ui.theme.MyApplicationTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jeiel85.daddypocket.data.ThemeMode
+import com.jeiel85.daddypocket.notification.CardListener
+import com.jeiel85.daddypocket.notification.RecordedNotice
+import com.jeiel85.daddypocket.ui.components.PrimaryButton
+import com.jeiel85.daddypocket.ui.screens.AppScreen
+import com.jeiel85.daddypocket.ui.screens.MAX_SHARED
+import com.jeiel85.daddypocket.ui.theme.LocalInk
+import com.jeiel85.daddypocket.ui.theme.PocketTheme
+import com.jeiel85.daddypocket.viewmodel.PocketViewModel
+import com.jeiel85.daddypocket.viewmodel.Request
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val vm: PocketViewModel by viewModels()
+    private val app get() = application as PocketApp
+    private var unlocked by mutableStateOf(false)
+    private var listening by mutableStateOf(false)
+    private var leftAt = 0L
 
-    // Request permissions launcher for system notifications (Android 13+)
-    private val requestPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        // Permission result handled gracefully by system
-    }
+    private val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == RESULT_OK) unlocked = true }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
+        // 화면을 돌려 다시 만들어진 것이라면 방금 연 잠금을 다시 묻지 않는다.
+        unlocked = unlockedAcrossRotation || !app.settings.settings.value.appLock
+        if (savedInstanceState == null) receive(intent)
         setContent {
-            MyApplicationTheme {
-                val navController = rememberNavController()
-                val viewModel: AppViewModel = viewModel()
-
-                // Capture current navigation state to selectively hide bottom navigation bars
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentRoute = navBackStackEntry?.destination?.route
-
-                val showBottomBar = currentRoute != null && !currentRoute.startsWith("input_expense")
-
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    bottomBar = {
-                        if (showBottomBar) {
-                            NavigationBar {
-                                // Home Tab
-                                NavigationBarItem(
-                                    selected = currentRoute == "home",
-                                    onClick = {
-                                        navController.navigate("home") {
-                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(Icons.Default.Home, contentDescription = "홈", modifier = Modifier.size(26.dp)) },
-                                    label = { Text("홈", fontSize = 13.sp) }
-                                )
-
-                                // History Tab
-                                NavigationBarItem(
-                                    selected = currentRoute == "history",
-                                    onClick = {
-                                        navController.navigate("history") {
-                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "지출대장", modifier = Modifier.size(26.dp)) },
-                                    label = { Text("지출대장", fontSize = 13.sp) }
-                                )
-
-                                // Fixed Bills Tab
-                                NavigationBarItem(
-                                    selected = currentRoute == "fixed",
-                                    onClick = {
-                                        navController.navigate("fixed") {
-                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "고정비", modifier = Modifier.size(26.dp)) },
-                                    label = { Text("고정비", fontSize = 13.sp) }
-                                )
-
-                                // Cards Tab
-                                NavigationBarItem(
-                                    selected = currentRoute == "cards",
-                                    onClick = {
-                                        navController.navigate("cards") {
-                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(Icons.Default.CreditCard, contentDescription = "카드정리", modifier = Modifier.size(26.dp)) },
-                                    label = { Text("카드정리", fontSize = 13.sp) }
-                                )
-
-                                // Settings / Stats Tab
-                                NavigationBarItem(
-                                    selected = currentRoute == "settings",
-                                    onClick = {
-                                        navController.navigate("settings") {
-                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(Icons.Default.Settings, contentDescription = "분석/설정", modifier = Modifier.size(26.dp)) },
-                                    label = { Text("설정/분석", fontSize = 13.sp) }
-                                )
-                            }
-                        }
-                    }
-                ) { innerPadding ->
-                    NavHost(
-                        navController = navController,
-                        startDestination = "home",
-                        modifier = Modifier.padding(innerPadding)
-                    ) {
-                        composable("home") {
-                            HomeScreen(
-                                viewModel = viewModel,
-                                onNavigateToInput = { id ->
-                                    navController.navigate("input_expense?id=$id")
-                                },
-                                onNavigateToStats = {
-                                    navController.navigate("settings")
-                                }
-                            )
-                        }
-
-                        composable("history") {
-                            HistoryScreen(
-                                viewModel = viewModel,
-                                onNavigateToEdit = { id ->
-                                    navController.navigate("input_expense?id=$id")
-                                }
-                            )
-                        }
-
-                        composable("fixed") {
-                            FixedExpensesScreen(
-                                viewModel = viewModel
-                            )
-                        }
-
-                        composable("cards") {
-                            CardsScreen(
-                                viewModel = viewModel
-                            )
-                        }
-
-                        composable("settings") {
-                            SettingsScreen(
-                                viewModel = viewModel
-                            )
-                        }
-
-                        composable(
-                            route = "input_expense?id={id}",
-                            arguments = listOf(
-                                navArgument("id") {
-                                    type = NavType.IntType
-                                    defaultValue = 0
-                                }
-                            )
-                        ) { backStackEntry ->
-                            val id = backStackEntry.arguments?.getInt("id") ?: 0
-                            InputExpenseScreen(
-                                viewModel = viewModel,
-                                expenseId = id,
-                                onNavigateBack = {
-                                    navController.navigateUp()
-                                }
-                            )
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            val dark = when (settings.theme) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            LaunchedEffect(dark) {
+                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(style, style)
+            }
+            LaunchedEffect(settings.appLock) {
+                if (settings.appLock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            PocketTheme(dark) {
+                CompositionLocalProvider(LocalContentColor provides LocalInk.current.ink) {
+                    // 잠긴 동안 화면은 치우되, 적던 내용과 보던 자리는 간직했다가 풀면 돌려준다.
+                    val kept = rememberSaveableStateHolder()
+                    Box(Modifier.fillMaxSize().background(LocalInk.current.paper), contentAlignment = Alignment.Center) {
+                        if (unlocked || !settings.appLock) kept.SaveableStateProvider("app") { AppScreen(vm, listening) }
+                        else {
+                            LaunchedEffect(Unit) { askUnlock() }
+                            PrimaryButton("잠금 풀기", ::askUnlock)
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent?) {
+        vm.request.value = when (intent?.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { Request.Shared(it.take(MAX_SHARED)) }
+            ACTION_ADD -> Request.Add
+            ACTION_ENTRY -> Request.Open(intent.getLongExtra(RecordedNotice.EXTRA_ID, 0))
+            else -> null
+        } ?: return
+    }
+
+    private fun askUnlock() = AppLock.ask(this, credential) { unlocked = true }
+
+    override fun onStart() {
+        super.onStart()
+        vm.refreshToday()
+        listening = CardListener.allowed(this)
+        // 파일을 고르거나 설정을 여는 짧은 사이에는 다시 잠그지 않는다.
+        if (app.settings.settings.value.appLock && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > RELOCK_AFTER) unlocked = false
+        leftAt = 0
+    }
+
+    override fun onStop() {
+        super.onStop()
+        leftAt = SystemClock.elapsedRealtime()
+        unlockedAcrossRotation = isChangingConfigurations && unlocked
+        if (!isChangingConfigurations) app.scope.launch { app.backUp(force = false) }
+    }
+
+    companion object {
+        const val ACTION_ADD = "com.jeiel85.daddypocket.ADD"
+        const val ACTION_ENTRY = "com.jeiel85.daddypocket.ENTRY"
+        private const val RELOCK_AFTER = 30_000L
+        private var unlockedAcrossRotation = false
     }
 }

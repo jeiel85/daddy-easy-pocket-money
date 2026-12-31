@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_background">#FF12110D</color>
+    <color name="widget_sheet">#FFE0AE22</color>
+    <color name="widget_ink">#FF1A1811</color>
+    <color name="widget_on_ink">#FFE0AE22</color>
+</resources>
